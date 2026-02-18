@@ -9,36 +9,115 @@ const app = express();
 const PORT = process.env.PORT || 5000;
 
 // ============================================
-// FIREBASE ADMIN INITIALIZATION
+// FIREBASE ADMIN INITIALIZATION - ENHANCED DEBUG
 // ============================================
 let firebaseInitialized = false;
 let serviceAccount;
 
+console.log('\n🔍🔍🔍 FIREBASE INITIALIZATION DEBUG START 🔍🔍🔍');
+console.log('1️⃣ Checking environment variables:');
+console.log('   - NODE_ENV:', process.env.NODE_ENV || '❌ Not set');
+console.log('   - PORT:', process.env.PORT || '❌ Not set');
+console.log('   - GMAIL_USER:', process.env.GMAIL_USER ? '✅ Set' : '❌ Not set');
+console.log('   - FRONTEND_URL:', process.env.FRONTEND_URL ? '✅ Set' : '❌ Not set');
+console.log('   - FIREBASE_SERVICE_ACCOUNT:', process.env.FIREBASE_SERVICE_ACCOUNT ? '✅ Found' : '❌ MISSING - THIS IS THE PROBLEM!');
+
+if (process.env.FIREBASE_SERVICE_ACCOUNT) {
+  console.log('2️⃣ FIREBASE_SERVICE_ACCOUNT details:');
+  console.log('   - Type:', typeof process.env.FIREBASE_SERVICE_ACCOUNT);
+  console.log('   - Length:', process.env.FIREBASE_SERVICE_ACCOUNT.length);
+  console.log('   - First 50 chars:', process.env.FIREBASE_SERVICE_ACCOUNT.substring(0, 50));
+  console.log('   - Last 50 chars:', process.env.FIREBASE_SERVICE_ACCOUNT.substring(process.env.FIREBASE_SERVICE_ACCOUNT.length - 50));
+  console.log('   - Starts with "{"?', process.env.FIREBASE_SERVICE_ACCOUNT.trim().startsWith('{') ? '✅ Yes' : '❌ No');
+  console.log('   - Ends with "}"?', process.env.FIREBASE_SERVICE_ACCOUNT.trim().endsWith('}') ? '✅ Yes' : '❌ No');
+}
+
 try {
   // Try to get from environment variable first (production)
   if (process.env.FIREBASE_SERVICE_ACCOUNT) {
-    serviceAccount = JSON.parse(process.env.FIREBASE_SERVICE_ACCOUNT);
-    console.log('✅ Loaded service account from environment variable');
+    console.log('3️⃣ Attempting to parse Firebase service account from env var...');
+    
+    // Try to clean the string first (remove any surrounding quotes)
+    let rawValue = process.env.FIREBASE_SERVICE_ACCOUNT;
+    console.log('   Raw value type:', typeof rawValue);
+    
+    // Sometimes Render adds extra quotes - let's remove them if present
+    if (rawValue.startsWith('"') && rawValue.endsWith('"')) {
+      rawValue = rawValue.slice(1, -1);
+      console.log('   Removed surrounding quotes');
+    }
+    
+    try {
+      serviceAccount = JSON.parse(rawValue);
+      console.log('✅✅✅ SUCCESS! Parsed service account JSON');
+      console.log('   Project ID:', serviceAccount.project_id);
+      console.log('   Client Email:', serviceAccount.client_email);
+      console.log('   Private Key length:', serviceAccount.private_key.length);
+    } catch (parseError) {
+      console.error('❌❌❌ JSON PARSE ERROR:', parseError.message);
+      console.error('   Error name:', parseError.name);
+      console.error('   Error stack:', parseError.stack);
+      console.error('   Problematic string (first 100 chars):', rawValue.substring(0, 100));
+      console.error('   Problematic string (last 100 chars):', rawValue.substring(rawValue.length - 100));
+      
+      // Try to see if it's a stringification issue
+      try {
+        // Maybe it's double-stringified?
+        const doubleParsed = JSON.parse(JSON.parse(rawValue));
+        console.log('   Double parse attempt succeeded!');
+        serviceAccount = doubleParsed;
+      } catch (doubleError) {
+        console.error('   Double parse also failed:', doubleError.message);
+        throw parseError; // Re-throw the original error
+      }
+    }
   } 
   // Fallback to file (development)
   else {
+    console.log('4️⃣ No env var found, trying to load from file...');
     const serviceAccountPath = path.join(__dirname, 'service-account-key.json');
-    serviceAccount = require(serviceAccountPath);
-    console.log('✅ Loaded service account from file');
+    console.log('   File path:', serviceAccountPath);
+    
+    try {
+      serviceAccount = require(serviceAccountPath);
+      console.log('✅ Loaded service account from file');
+      console.log('   Project ID:', serviceAccount.project_id);
+    } catch (fileError) {
+      console.error('❌ File load error:', fileError.message);
+      throw fileError;
+    }
   }
 
+  console.log('5️⃣ Initializing Firebase Admin SDK...');
   if (!admin.apps.length) {
     admin.initializeApp({
       credential: admin.credential.cert(serviceAccount)
     });
     firebaseInitialized = true;
-    console.log('✅ Firebase Admin initialized for FCM');
-    console.log('   Project ID:', serviceAccount.project_id);
+    console.log('✅✅✅ Firebase Admin initialized SUCCESSFULLY!');
+  } else {
+    console.log('   Firebase already initialized');
+    firebaseInitialized = true;
   }
+  
 } catch (error) {
-  console.error('❌ Firebase Admin initialization failed:', error.message);
-  console.error('   Make sure FIREBASE_SERVICE_ACCOUNT env var is set correctly');
+  console.error('❌❌❌ CRITICAL: Firebase Admin initialization FAILED completely');
+  console.error('   Error message:', error.message);
+  console.error('   Error name:', error.name);
+  console.error('   Error stack:', error.stack);
+  
+  if (process.env.FIREBASE_SERVICE_ACCOUNT) {
+    console.error('\n🔧 TROUBLESHOOTING TIPS:');
+    console.error('   1. Check if the JSON has any hidden characters');
+    console.error('   2. Make sure there are no line breaks in the actual string');
+    console.error('   3. Verify the JSON is valid at https://jsonlint.com');
+    console.error('   4. Try copying the value from Render and pasting it here to check');
+  }
 }
+
+console.log('🔍🔍🔍 FIREBASE INITIALIZATION DEBUG END 🔍🔍🔍\n');
+console.log('📊 Final status - firebaseInitialized =', firebaseInitialized);
+
 
 // ============================================
 // MIDDLEWARE
